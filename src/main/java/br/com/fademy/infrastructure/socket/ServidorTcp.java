@@ -3,16 +3,13 @@ package br.com.fademy.infrastructure.socket;
 import br.com.fademy.application.gateway.TokenGateway;
 import br.com.fademy.application.usecase.AutenticarUseCase;
 import br.com.fademy.application.usecase.ListarConversasUseCase;
-import br.com.fademy.application.usecase.ListarConversasUseCase.ConversaDetalhada;
-import br.com.fademy.application.usecase.MensagensUseCase;
 import br.com.fademy.application.usecase.VerPerfilUseCase;
 import br.com.fademy.domain.conversa.Mensagem;
-import br.com.fademy.domain.excecao.AcessoNegadoException;
 import br.com.fademy.domain.excecao.DadosInvalidosException;
 import br.com.fademy.domain.excecao.NaoAutenticadoException;
-import br.com.fademy.domain.excecao.RecursoNaoEncontradoException;
 import br.com.fademy.domain.usuario.Usuario;
 import br.com.fademy.domain.usuario.Visualizador;
+import br.com.fademy.infrastructure.socket.comando.ComandoDoTerminal;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.stereotype.Component;
@@ -22,6 +19,9 @@ import java.io.UncheckedIOException;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Component
 public class ServidorTcp implements SmartLifecycle {
@@ -32,19 +32,20 @@ public class ServidorTcp implements SmartLifecycle {
     private final TokenGateway tokens;
     private final VerPerfilUseCase perfil;
     private final ListarConversasUseCase conversas;
-    private final MensagensUseCase mensagens;
+    private final Map<String, ComandoDoTerminal> comandos;
     private ServerSocket serverSocket;
 
     public ServidorTcp(@Value("${fademy.tcp.porta}") int portaConfigurada, ClientesConectados clientes,
                        AutenticarUseCase autenticar, TokenGateway tokens, VerPerfilUseCase perfil,
-                       ListarConversasUseCase conversas, MensagensUseCase mensagens) {
+                       ListarConversasUseCase conversas, List<ComandoDoTerminal> comandos) {
         this.portaConfigurada = portaConfigurada;
         this.clientes = clientes;
         this.autenticar = autenticar;
         this.tokens = tokens;
         this.perfil = perfil;
         this.conversas = conversas;
-        this.mensagens = mensagens;
+        this.comandos = comandos.stream()
+                .collect(Collectors.toMap(ComandoDoTerminal::nome, Function.identity()));
     }
 
     @Override
@@ -98,54 +99,15 @@ public class ServidorTcp implements SmartLifecycle {
     }
 
     public void processarMensagem(ClienteHandler cliente, String mensagem) {
-        String[] partes = mensagem.trim().split("\\s+", 3);
+        String[] partes = mensagem.trim().split("\\s+", 2);
+        ComandoDoTerminal comando = comandos.get(partes[0].toUpperCase());
 
-        switch (partes[0].toUpperCase()) {
-            case "CONVERSAS" -> listarConversas(cliente);
-            case "ENVIAR" -> enviar(cliente, partes);
-            default -> cliente.enviarMensagem("Comando inválido.");
-        }
-    }
-
-    private void listarConversas(ClienteHandler cliente) {
-        List<ConversaDetalhada> minhas = conversas.conversas(cliente.visualizador());
-        cliente.guardarConversas(minhas);
-
-        if (minhas.isEmpty()) {
-            cliente.enviarMensagem("Nenhuma conversa.");
+        if (comando == null) {
+            cliente.enviarMensagem("Comando inválido.");
             return;
         }
 
-        int numero = 1;
-
-        for (ConversaDetalhada conversa : minhas) {
-            cliente.enviarMensagem(numero++ + ") " + nomeDoOutroMembro(conversa, cliente.visualizador().id()));
-        }
-    }
-
-    private void enviar(ClienteHandler cliente, String[] partes) {
-        if (partes.length < 3) {
-            cliente.enviarMensagem("Use: ENVIAR <número> <texto>");
-            return;
-        }
-
-        if (cliente.conversas() == null) {
-            cliente.guardarConversas(conversas.conversas(cliente.visualizador()));
-        }
-
-        ConversaDetalhada conversa = escolhida(cliente.conversas(), partes[1]);
-
-        if (conversa == null) {
-            cliente.enviarMensagem("Conversa inválida.");
-            return;
-        }
-
-        try {
-            mensagens.enviar(cliente.visualizador(), conversa.conversa().id(), partes[2], List.of());
-            cliente.enviarMensagem("Mensagem enviada.");
-        } catch (AcessoNegadoException | DadosInvalidosException | RecursoNaoEncontradoException e) {
-            cliente.enviarMensagem("Não foi possível enviar: " + e.getMessage());
-        }
+        comando.executar(cliente, partes.length > 1 ? partes[1] : "");
     }
 
     public void entregarNovaMensagem(ClienteHandler cliente, Mensagem mensagem) {
@@ -158,22 +120,6 @@ public class ServidorTcp implements SmartLifecycle {
                 .orElse("(sem nome)");
 
         cliente.enviarMensagem("[" + remetente + "] " + (mensagem.texto() != null ? mensagem.texto() : "(imagem)"));
-    }
-
-    private static ConversaDetalhada escolhida(List<ConversaDetalhada> lista, String numero) {
-        try {
-            return lista.get(Integer.parseInt(numero) - 1);
-        } catch (NumberFormatException | IndexOutOfBoundsException e) {
-            return null;
-        }
-    }
-
-    private static String nomeDoOutroMembro(ConversaDetalhada conversa, String meuId) {
-        return conversa.membros().stream()
-                .filter(membro -> !membro.id().equals(meuId))
-                .map(Usuario::nome)
-                .findFirst()
-                .orElse("(sem nome)");
     }
 
     @Override

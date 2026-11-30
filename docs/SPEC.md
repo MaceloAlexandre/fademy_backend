@@ -383,18 +383,25 @@ sockets da disciplina (#69). Protocolo de texto, uma linha por mensagem, em UTF-
 1. ao conectar, o servidor pede `Informe seu e-mail:` e `Informe sua senha:`; o login é o da
    RN07. Credenciais erradas → `E-mail ou senha inválidos.` e a conexão é encerrada;
 2. login certo → `Bem-vindo, <nome>!` e
-   `Comandos: CONVERSAS | ENVIAR <número> <texto> | SAIR` (comandos sem diferença entre
+   `Comandos: CONVERSAS | ENVIAR <número> <texto> | SAIR | AJUDA` (comandos sem diferença entre
    maiúsculas e minúsculas);
 3. `CONVERSAS` → uma linha `<número>) <nome do outro membro>` por conversa, na ordem da RN39, ou
    `Nenhuma conversa.`; os números valem até o próximo `CONVERSAS`;
 4. `ENVIAR <número> <texto>` envia pela RN41 (com notificação e `message:new`) e responde
    `Mensagem enviada.`. Número inexistente → `Conversa inválida.`; sem texto →
    `Use: ENVIAR <número> <texto>`; recusa da RN41 → `Não foi possível enviar: <mensagem da RN41>`;
-5. outro comando → `Comando inválido.`, e o cliente continua conectado;
+5. outro comando ou linha vazia → `Comando inválido.`, e o cliente continua conectado;
 6. quando o usuário recebe uma mensagem nova (enviada pelo site ou pelo terminal), cada conexão
    TCP dele recebe `[<nome do remetente>] <texto>` (`(imagem)` se a mensagem não tem texto);
 7. `SAIR` → `Até logo!` e a conexão é encerrada; fechar o cliente também tira o usuário da
-   lista de conectados.
+   lista de conectados;
+8. `AJUDA` → uma linha `<comando>: <o que faz>` por comando, na ordem CONVERSAS, ENVIAR, SAIR,
+   AJUDA (#73).
+
+**RN54 — Comandos do terminal como objetos (Command).** Cada comando da RN50 é uma classe que
+implementa `ComandoDoTerminal` (nome, descrição e `executar`). O `ServidorTcp` só procura o
+comando pelo nome e chama `executar`; criar um comando novo é criar uma classe `@Component`,
+sem mudar o `ServidorTcp` (#73).
 
 O cliente de terminal fica em `cliente-tcp/Cliente.java`
 (`java cliente-tcp/Cliente.java [servidor] [porta]`).
@@ -562,5 +569,6 @@ Cada issue, ao ser entregue, registra aqui as regras que cobre.
 | Seção 3, RN14, RN15 (imagens no MongoDB/GridFS), RN49 | #62 | entregue |
 | RN50 (chat pelo terminal com socket TCP) | #69 | entregue |
 | RN51, RN52, RN53 (Decorator no envio de mensagens) | #71 | entregue |
+| RN54 (Command nos comandos do terminal) e AJUDA na RN50 | #73 | entregue |
 
 Com a #47, todas as regras RN01–RN48 estão implementadas.

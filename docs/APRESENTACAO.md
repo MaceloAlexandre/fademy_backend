@@ -78,7 +78,7 @@ A API já sobe o servidor TCP na porta 5000. Em qualquer computador com JDK, no 
 java cliente-tcp/Cliente.java 192.168.0.10     # no próprio notebook: sem o IP (usa localhost)
 ```
 
-Depois de entrar com e-mail e senha: `CONVERSAS`, `ENVIAR 1 Oi!` e `SAIR`. Como o protocolo
+Depois de entrar com e-mail e senha: `AJUDA`, `CONVERSAS`, `ENVIAR 1 Oi!` e `SAIR`. Como o protocolo
 é texto puro, `nc 192.168.0.10 5000` também funciona.
 
 ## 3. Contas de demonstração

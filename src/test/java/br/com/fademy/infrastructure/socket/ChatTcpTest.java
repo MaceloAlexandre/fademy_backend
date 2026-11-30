@@ -66,7 +66,7 @@ class ChatTcpTest extends IntegracaoTest {
         Terminal terminal = entrar(ana);
 
         assertThat(terminal.ler()).isEqualTo("Bem-vindo, Ana Lima!");
-        assertThat(terminal.ler()).isEqualTo("Comandos: CONVERSAS | ENVIAR <número> <texto> | SAIR");
+        assertThat(terminal.ler()).isEqualTo("Comandos: CONVERSAS | ENVIAR <número> <texto> | SAIR | AJUDA");
     }
 
     @Test
@@ -134,6 +134,31 @@ class ChatTcpTest extends IntegracaoTest {
         assertThat(terminal.ler()).isEqualTo("Comando inválido.");
         terminal.enviar("CONVERSAS");
         assertThat(terminal.ler()).startsWith("1) ");
+    }
+
+    @Test
+    void ajudaListaOsComandosNaOrdem() throws IOException {
+        Terminal terminal = logado(cenario.usuario(Papel.ALUNO));
+
+        terminal.enviar("ajuda");
+
+        assertThat(List.of(terminal.ler(), terminal.ler(), terminal.ler(), terminal.ler())).containsExactly(
+                "CONVERSAS: lista suas conversas",
+                "ENVIAR <número> <texto>: envia uma mensagem para a conversa escolhida",
+                "SAIR: encerra a conexão",
+                "AJUDA: mostra os comandos");
+    }
+
+    @Test
+    void linhaVaziaEComandoInexistenteAvisamEMantemConectado() throws IOException {
+        Terminal terminal = logado(cenario.usuario(Papel.ALUNO));
+
+        terminal.enviar("");
+        assertThat(terminal.ler()).isEqualTo("Comando inválido.");
+        terminal.enviar("CONVERSA");
+        assertThat(terminal.ler()).isEqualTo("Comando inválido.");
+        terminal.enviar("CONVERSAS");
+        assertThat(terminal.ler()).isEqualTo("Nenhuma conversa.");
     }
 
     @Test
