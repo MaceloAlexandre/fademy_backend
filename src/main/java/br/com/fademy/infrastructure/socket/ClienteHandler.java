@@ -21,6 +21,7 @@ public class ClienteHandler implements Runnable {
     private Visualizador visualizador;
     private String nome;
     private List<ConversaDetalhada> conversas;
+    private boolean encerrado;
 
     public ClienteHandler(Socket socket, ServidorTcp servidor) {
         this.socket = socket;
@@ -46,16 +47,11 @@ public class ClienteHandler implements Runnable {
             servidor.adicionarCliente(this);
 
             enviarMensagem("Bem-vindo, " + nome + "!");
-            enviarMensagem("Comandos: CONVERSAS | ENVIAR <número> <texto> | SAIR");
+            enviarMensagem("Comandos: CONVERSAS | ENVIAR <número> <texto> | SAIR | AJUDA");
 
             String mensagem;
 
-            while ((mensagem = entrada.readLine()) != null) {
-                if (mensagem.trim().equalsIgnoreCase("SAIR")) {
-                    enviarMensagem("Até logo!");
-                    break;
-                }
-
+            while (!encerrado && (mensagem = entrada.readLine()) != null) {
                 servidor.processarMensagem(this, mensagem);
             }
         } catch (IOException e) {
@@ -75,8 +71,12 @@ public class ClienteHandler implements Runnable {
         this.nome = nome;
     }
 
-    void guardarConversas(List<ConversaDetalhada> conversas) {
+    public void guardarConversas(List<ConversaDetalhada> conversas) {
         this.conversas = conversas;
+    }
+
+    public void encerrar() {
+        encerrado = true;
     }
 
     void novaMensagem(Mensagem mensagem) {
@@ -97,7 +97,7 @@ public class ClienteHandler implements Runnable {
         return nome;
     }
 
-    List<ConversaDetalhada> conversas() {
+    public List<ConversaDetalhada> conversas() {
         return conversas;
     }
 }

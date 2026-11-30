@@ -73,7 +73,8 @@ src/main/java/br/com/fademy/
     ├── temporeal/      servidor Socket.IO (polling + WebSocket JSR-356), salas por usuário;
     │                   TempoRealEmTodosOsCanais entrega a mensagem nova no Socket.IO e no TCP
     ├── socket/         chat pelo terminal: ServidorTcp, ClienteHandler, ClientesConectados,
-    │                   TcpTempoRealGateway (socket TCP "na mão", como no exemplo da aula)
+    │                   TcpTempoRealGateway (socket TCP "na mão", como no exemplo da aula);
+    │                   comando/ tem um ComandoDoTerminal por comando digitado (Command)
     └── config/         UseCaseConfig (monta services com seus gateways), CargaInicial
 ```
 
@@ -286,8 +287,11 @@ padrão: Composite, porque repassa para vários objetos em vez de embrulhar um s
 - Chat pelo terminal (SPEC RN50): `ServidorTcp` abre um `ServerSocket` junto com a aplicação
   (`SmartLifecycle`) e cria uma `Thread` com um `ClienteHandler` para cada conexão, como o
   `Servidor` do exemplo de sockets da disciplina. O `ClienteHandler` lê as linhas e o
-  `ServidorTcp` traduz cada comando em use case (`AutenticarUseCase`, `ListarConversasUseCase`,
-  `MensagensUseCase`), sem regra de negócio, como um controller. `ClientesConectados` é a lista
+  `ServidorTcp` acha o comando pelo nome e chama `executar` (padrão Command, SPEC RN54): cada
+  comando (`ComandoConversas`, `ComandoEnviar`, `ComandoSair`, `ComandoAjuda`, em
+  `socket/comando/`) é um `@Component` que chama os use cases (`ListarConversasUseCase`,
+  `MensagensUseCase`), sem regra de negócio, como um controller. O Spring entrega todos os
+  `ComandoDoTerminal` ao `ServidorTcp`; o `@Order` define a ordem da lista do `AJUDA`. `ClientesConectados` é a lista
   de clientes logados (`CopyOnWriteArrayList`); o `TcpTempoRealGateway` usa essa lista para
   entregar a mensagem nova. Como o `MensagensService` recebe um só `TempoRealGateway`, o
   `TempoRealEmTodosOsCanais` (`@Primary`) repassa para o Socket.IO e para o TCP.
