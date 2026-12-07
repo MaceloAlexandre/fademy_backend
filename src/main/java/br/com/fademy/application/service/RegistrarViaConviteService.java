@@ -1,15 +1,15 @@
 package br.com.fademy.application.service;
 
+import br.com.fademy.application.evento.EventoDeNotificacao;
+import br.com.fademy.application.evento.PublicadorDeEventos;
 import br.com.fademy.application.gateway.ArmazenamentoGateway;
 import br.com.fademy.application.gateway.ConviteGateway;
-import br.com.fademy.application.gateway.NotificacaoGateway;
 import br.com.fademy.application.gateway.SenhaGateway;
 import br.com.fademy.application.gateway.TransacaoGateway;
 import br.com.fademy.application.gateway.UsuarioGateway;
 import br.com.fademy.application.usecase.RegistrarViaConviteUseCase;
 import br.com.fademy.domain.convite.Convite;
 import br.com.fademy.domain.excecao.DadosInvalidosException;
-import br.com.fademy.domain.notificacao.Notificacao;
 import br.com.fademy.domain.notificacao.TipoNotificacao;
 import br.com.fademy.domain.usuario.DadosUsuario;
 import br.com.fademy.domain.usuario.Usuario;
@@ -24,17 +24,17 @@ public class RegistrarViaConviteService implements RegistrarViaConviteUseCase {
     private final ArmazenamentoGateway armazenamento;
     private final SenhaGateway senhas;
     private final TransacaoGateway transacao;
-    private final NotificacaoGateway notificacoes;
+    private final PublicadorDeEventos publicador;
 
     public RegistrarViaConviteService(ConviteGateway convites, UsuarioGateway usuarios,
                                       ArmazenamentoGateway armazenamento, SenhaGateway senhas,
-                                      TransacaoGateway transacao, NotificacaoGateway notificacoes) {
+                                      TransacaoGateway transacao, PublicadorDeEventos publicador) {
         this.convites = convites;
         this.usuarios = usuarios;
         this.armazenamento = armazenamento;
         this.senhas = senhas;
         this.transacao = transacao;
-        this.notificacoes = notificacoes;
+        this.publicador = publicador;
     }
 
     @Override
@@ -66,7 +66,7 @@ public class RegistrarViaConviteService implements RegistrarViaConviteUseCase {
             return usuario;
         });
 
-        notificacoes.criar(Notificacao.nova(
+        publicador.publicar(new EventoDeNotificacao(
                 TipoNotificacao.INVITE_RECEIVED, convite.convidadoPorId(), criado.id(), criado.id(), agora));
         return criado;
     }

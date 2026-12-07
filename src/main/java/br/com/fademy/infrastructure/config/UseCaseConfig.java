@@ -1,5 +1,7 @@
 package br.com.fademy.infrastructure.config;
 
+import br.com.fademy.application.evento.ObservadorDeNotificacao;
+import br.com.fademy.application.evento.PublicadorDeEventos;
 import br.com.fademy.application.gateway.ArmazenamentoGateway;
 import br.com.fademy.application.gateway.AvatarPadraoGateway;
 import br.com.fademy.application.gateway.BloqueioGateway;
@@ -142,17 +144,25 @@ public class UseCaseConfig {
     }
 
     @Bean
+    public PublicadorDeEventos publicadorDeEventos(NotificacaoGateway notificacoes) {
+        PublicadorDeEventos publicador = new PublicadorDeEventos();
+        publicador.inscrever(new ObservadorDeNotificacao(notificacoes));
+        return publicador;
+    }
+
+    @Bean
     public RegistrarViaConviteUseCase registrarViaConvite(ConviteGateway convites, UsuarioGateway usuarios,
                                                           ArmazenamentoGateway armazenamento, SenhaGateway senhas,
                                                           TransacaoGateway transacao,
-                                                          NotificacaoGateway notificacoes) {
-        return new RegistrarViaConviteService(convites, usuarios, armazenamento, senhas, transacao, notificacoes);
+                                                          PublicadorDeEventos publicador) {
+        return new RegistrarViaConviteService(convites, usuarios, armazenamento, senhas, transacao, publicador);
     }
 
     @Bean
     public SeguirUsuarioUseCase seguirUsuario(UsuarioGateway usuarios, SeguirGateway seguires,
-                                              BloqueioGateway bloqueios, NotificacaoGateway notificacoes) {
-        return new SeguirUsuarioService(usuarios, seguires, bloqueios, notificacoes);
+                                              BloqueioGateway bloqueios, NotificacaoGateway notificacoes,
+                                              PublicadorDeEventos publicador) {
+        return new SeguirUsuarioService(usuarios, seguires, bloqueios, notificacoes, publicador);
     }
 
     @Bean
@@ -161,8 +171,8 @@ public class UseCaseConfig {
     }
 
     @Bean
-    public AceitarPedidoUseCase aceitarPedido(SeguirGateway seguires, NotificacaoGateway notificacoes) {
-        return new AceitarPedidoService(seguires, notificacoes);
+    public AceitarPedidoUseCase aceitarPedido(SeguirGateway seguires, PublicadorDeEventos publicador) {
+        return new AceitarPedidoService(seguires, publicador);
     }
 
     @Bean
@@ -240,9 +250,9 @@ public class UseCaseConfig {
 
     @Bean
     public ComentarUseCase comentar(UsuarioGateway usuarios, PostGateway posts, BloqueioGateway bloqueios,
-                                    ComentarioGateway comentarios, NotificacaoGateway notificacoes,
+                                    ComentarioGateway comentarios, PublicadorDeEventos publicador,
                                     TransacaoGateway transacao) {
-        return new ComentarService(usuarios, posts, bloqueios, comentarios, notificacoes, transacao);
+        return new ComentarService(usuarios, posts, bloqueios, comentarios, publicador, transacao);
     }
 
     @Bean
@@ -259,9 +269,9 @@ public class UseCaseConfig {
 
     @Bean
     public MensagensUseCase mensagens(ConversaGateway conversas, MensagemGateway mensagens, BloqueioGateway bloqueios,
-                                      ArmazenamentoGateway armazenamento, NotificacaoGateway notificacoes,
+                                      ArmazenamentoGateway armazenamento, PublicadorDeEventos publicador,
                                       TempoRealGateway tempoReal) {
-        MensagensUseCase servico = new MensagensService(conversas, mensagens, bloqueios, armazenamento, notificacoes,
+        MensagensUseCase servico = new MensagensService(conversas, mensagens, bloqueios, armazenamento, publicador,
                 tempoReal);
         return new MensagensComAuditoria(
                 new MensagensComLimiteDeTamanho(

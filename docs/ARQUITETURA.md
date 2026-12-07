@@ -60,6 +60,8 @@ src/main/java/br/com/fademy/
 │   ├── usecase/        interfaces:  RegistrarViaConviteUseCase, SeguirUsuarioUseCase, ...
 │   ├── service/        implementações: RegistrarViaConviteService implements RegistrarViaConviteUseCase
 │   │   └── decorator/  camadas sobre o MensagensUseCase: filtro, limite e auditoria
+│   ├── evento/         Observer das notificações: EventoDeNotificacao, ObservadorDeEventos,
+│   │                   PublicadorDeEventos, ObservadorDeNotificacao
 │   └── gateway/        interfaces:  UsuarioGateway, ConviteGateway, NotificacaoGateway,
 │                       ArmazenamentoGateway, SenhaGateway, TokenGateway, TempoRealGateway,
 │                       TransacaoGateway, ...
@@ -90,12 +92,13 @@ public interface SeguirUsuarioUseCase {
     ResultadoSeguir executar(String visualizadorId, String alvoId);
 }
 
-// application/service — como faz; Java puro, recebe gateways pelo construtor
+// application/service — como faz; Java puro, recebe o que usa pelo construtor
 public class SeguirUsuarioService implements SeguirUsuarioUseCase {
     private final UsuarioGateway usuarios;
     private final SeguirGateway seguires;
     private final BloqueioGateway bloqueios;
-    private final NotificacaoGateway notificacoes;
+    private final NotificacaoGateway notificacoes;   // só para apagar o pedido anterior
+    private final PublicadorDeEventos publicador;    // avisa que a notificação deve ser criada
     ...
 }
 
@@ -111,7 +114,8 @@ public class PostgresSeguirGateway implements SeguirGateway { ... }
 ```
 
 - Controllers recebem **a interface do use case**, nunca o service.
-- Services recebem **interfaces de gateway**, nunca a implementação.
+- Services recebem **interfaces de gateway**, nunca a implementação. Quem gera notificação
+  recebe também o `PublicadorDeEventos`, classe da própria `application` (seção 6.2).
 - Quem liga cada service aos gateways é `infrastructure/config/UseCaseConfig`, com `@Bean`.
   Os services não têm anotação do Spring.
 - Implementações de gateway são `@Component` (a infraestrutura pode usar Spring) e são
@@ -136,16 +140,17 @@ Usuario criado = transacao.executar(() -> {
     }
     return usuario;
 });
-notificacoes.criar(...);   // MongoDB, depois do commit (RN47)
+publicador.publicar(new EventoDeNotificacao(...));   // MongoDB, depois do commit (RN47)
 ```
 
 A implementação (`SpringTransacaoGateway`) usa o `TransactionTemplate` do Spring.
 
 ### Notificação como efeito colateral
 
-O contrato do `NotificacaoGateway` diz que ele nunca lança exceção (SPEC RN37): a
-implementação no Mongo registra a falha no log. Assim nenhum service precisa repetir
-`try/catch` em volta de cada notificação.
+O service não cria a notificação: publica um `EventoDeNotificacao`, e o
+`ObservadorDeNotificacao` a grava pelo `NotificacaoGateway` (seção 6.2). Criar ou apagar
+notificação não derruba a ação (SPEC RN37): a implementação no Mongo captura a falha do banco
+e a registra no log. Assim nem os services nem o publicador precisam de `try/catch`.
 
 ## 5. Domínio com comportamento
 
@@ -278,6 +283,17 @@ O `MensagensUseCase` é a interface (Component) e o `MensagensService` é o obje
 camadas fica num lugar só, o `UseCaseConfig`: auditoria → limite → filtro → service. Assim a
 auditoria também registra o envio que o limite recusou. O `TempoRealEmTodosOsCanais` é outro
 padrão: Composite, porque repassa para vários objetos em vez de embrulhar um só.
+
+### 6.2 Observer nas notificações
+
+O `PublicadorDeEventos` (Subject) guarda os observadores inscritos (`inscrever`) e avisa cada um
+em `publicar`. `ObservadorDeEventos` é a interface (Observer) e `ObservadorDeNotificacao`
+(ConcreteObserver) transforma o `EventoDeNotificacao` em `Notificacao` e a grava. Publicam os
+services de seguir, aceitar pedido, comentar, mensagens e cadastro via convite, que decidem
+*quando* houve o evento sem saber quem reage a ele. A inscrição fica num lugar só, o
+`UseCaseConfig`. A publicação é síncrona, na mesma thread: com transação, acontece depois do
+commit (RN47), e no envio de mensagem, antes da entrega em tempo real. Apagar o pedido de seguir
+anterior, o bloqueio e o tempo real continuam sendo chamadas diretas aos gateways.
 
 ## 7. Web
 

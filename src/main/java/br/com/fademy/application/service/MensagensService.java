@@ -1,10 +1,11 @@
 package br.com.fademy.application.service;
 
+import br.com.fademy.application.evento.EventoDeNotificacao;
+import br.com.fademy.application.evento.PublicadorDeEventos;
 import br.com.fademy.application.gateway.ArmazenamentoGateway;
 import br.com.fademy.application.gateway.BloqueioGateway;
 import br.com.fademy.application.gateway.ConversaGateway;
 import br.com.fademy.application.gateway.MensagemGateway;
-import br.com.fademy.application.gateway.NotificacaoGateway;
 import br.com.fademy.application.gateway.TempoRealGateway;
 import br.com.fademy.application.usecase.ArquivoEnviado;
 import br.com.fademy.application.usecase.MensagensUseCase;
@@ -15,7 +16,6 @@ import br.com.fademy.domain.excecao.AcessoNegadoException;
 import br.com.fademy.domain.excecao.DadosInvalidosException;
 import br.com.fademy.domain.excecao.RecursoNaoEncontradoException;
 import br.com.fademy.domain.midia.Imagem;
-import br.com.fademy.domain.notificacao.Notificacao;
 import br.com.fademy.domain.notificacao.TipoNotificacao;
 import br.com.fademy.domain.usuario.Visualizador;
 
@@ -31,17 +31,17 @@ public class MensagensService implements MensagensUseCase {
     private final MensagemGateway mensagens;
     private final BloqueioGateway bloqueios;
     private final ArmazenamentoGateway armazenamento;
-    private final NotificacaoGateway notificacoes;
+    private final PublicadorDeEventos publicador;
     private final TempoRealGateway tempoReal;
 
     public MensagensService(ConversaGateway conversas, MensagemGateway mensagens, BloqueioGateway bloqueios,
-                            ArmazenamentoGateway armazenamento, NotificacaoGateway notificacoes,
+                            ArmazenamentoGateway armazenamento, PublicadorDeEventos publicador,
                             TempoRealGateway tempoReal) {
         this.conversas = conversas;
         this.mensagens = mensagens;
         this.bloqueios = bloqueios;
         this.armazenamento = armazenamento;
-        this.notificacoes = notificacoes;
+        this.publicador = publicador;
         this.tempoReal = tempoReal;
     }
 
@@ -71,7 +71,7 @@ public class MensagensService implements MensagensUseCase {
         Mensagem mensagem = mensagens.criar(rascunho.comMidias(midias));
         conversas.registrarAtividade(conversa.id(), agora);
 
-        notificacoes.criar(Notificacao.nova(
+        publicador.publicar(new EventoDeNotificacao(
                 TipoNotificacao.MESSAGE_RECEIVED, destinatario, visualizador.id(), conversa.id(), agora));
         tempoReal.novaMensagem(destinatario, mensagem);
         return mensagem;

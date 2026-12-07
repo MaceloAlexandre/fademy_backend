@@ -1,8 +1,9 @@
 package br.com.fademy.application.service;
 
+import br.com.fademy.application.evento.EventoDeNotificacao;
+import br.com.fademy.application.evento.PublicadorDeEventos;
 import br.com.fademy.application.gateway.BloqueioGateway;
 import br.com.fademy.application.gateway.ComentarioGateway;
-import br.com.fademy.application.gateway.NotificacaoGateway;
 import br.com.fademy.application.gateway.PostGateway;
 import br.com.fademy.application.gateway.TransacaoGateway;
 import br.com.fademy.application.gateway.UsuarioGateway;
@@ -10,7 +11,6 @@ import br.com.fademy.application.usecase.ComentarUseCase;
 import br.com.fademy.application.usecase.ComentarioDetalhado;
 import br.com.fademy.domain.conteudo.Comentario;
 import br.com.fademy.domain.conteudo.Post;
-import br.com.fademy.domain.notificacao.Notificacao;
 import br.com.fademy.domain.notificacao.TipoNotificacao;
 import br.com.fademy.domain.usuario.Usuario;
 import br.com.fademy.domain.usuario.Visualizador;
@@ -26,16 +26,16 @@ public class ComentarService implements ComentarUseCase {
     private final UsuarioGateway usuarios;
     private final PostGateway posts;
     private final ComentarioGateway comentarios;
-    private final NotificacaoGateway notificacoes;
+    private final PublicadorDeEventos publicador;
     private final TransacaoGateway transacao;
     private final PostsVisiveis postsVisiveis;
 
     public ComentarService(UsuarioGateway usuarios, PostGateway posts, BloqueioGateway bloqueios,
-                           ComentarioGateway comentarios, NotificacaoGateway notificacoes, TransacaoGateway transacao) {
+                           ComentarioGateway comentarios, PublicadorDeEventos publicador, TransacaoGateway transacao) {
         this.usuarios = usuarios;
         this.posts = posts;
         this.comentarios = comentarios;
-        this.notificacoes = notificacoes;
+        this.publicador = publicador;
         this.transacao = transacao;
         this.postsVisiveis = new PostsVisiveis(posts, bloqueios);
     }
@@ -53,7 +53,7 @@ public class ComentarService implements ComentarUseCase {
             return criado;
         });
         if (post.notificaAutorSobreComentarioDe(eu)) {
-            notificacoes.criar(Notificacao.nova(
+            publicador.publicar(new EventoDeNotificacao(
                     TipoNotificacao.POST_COMMENT, post.autorId(), eu.id(), post.id(), agora));
         }
         return new ComentarioDetalhado(comentario, eu);

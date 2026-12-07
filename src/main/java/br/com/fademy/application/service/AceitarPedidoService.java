@@ -1,10 +1,10 @@
 package br.com.fademy.application.service;
 
-import br.com.fademy.application.gateway.NotificacaoGateway;
+import br.com.fademy.application.evento.EventoDeNotificacao;
+import br.com.fademy.application.evento.PublicadorDeEventos;
 import br.com.fademy.application.gateway.SeguirGateway;
 import br.com.fademy.application.usecase.AceitarPedidoUseCase;
 import br.com.fademy.domain.excecao.RecursoNaoEncontradoException;
-import br.com.fademy.domain.notificacao.Notificacao;
 import br.com.fademy.domain.notificacao.TipoNotificacao;
 import br.com.fademy.domain.social.Seguir;
 import br.com.fademy.domain.usuario.Visualizador;
@@ -14,11 +14,11 @@ import java.time.Instant;
 public class AceitarPedidoService implements AceitarPedidoUseCase {
 
     private final SeguirGateway seguires;
-    private final NotificacaoGateway notificacoes;
+    private final PublicadorDeEventos publicador;
 
-    public AceitarPedidoService(SeguirGateway seguires, NotificacaoGateway notificacoes) {
+    public AceitarPedidoService(SeguirGateway seguires, PublicadorDeEventos publicador) {
         this.seguires = seguires;
-        this.notificacoes = notificacoes;
+        this.publicador = publicador;
     }
 
     @Override
@@ -28,7 +28,7 @@ public class AceitarPedidoService implements AceitarPedidoUseCase {
         seguir.aceitarPor(visualizador.id());
         seguires.atualizarStatus(seguir);
 
-        notificacoes.criar(Notificacao.nova(
+        publicador.publicar(new EventoDeNotificacao(
                 TipoNotificacao.FOLLOW_ACCEPTED, seguir.seguidorId(), seguir.seguidoId(), seguir.id(), Instant.now()));
     }
 }
