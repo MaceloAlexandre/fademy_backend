@@ -76,6 +76,7 @@ flowchart TB
     subgraph application["application (Java puro)"]
         usecase["usecase<br/>interfaces dos casos de uso"]
         service["service<br/>implementações"]
+        evento["evento<br/>Observer das notificações"]
         gateway["gateway<br/>interfaces do mundo externo"]
     end
     subgraph domain["domain (Java puro)"]
@@ -84,10 +85,14 @@ flowchart TB
 
     web --> usecase
     config --> service
+    config --> evento
     postgres & mongo & armazenamento & seguranca & temporeal --> gateway
     postgres & mongo --> database
     service --> usecase
     service --> gateway
+    service --> evento
+    evento --> gateway
+    evento --> entidades
     usecase --> entidades
     gateway --> entidades
     service --> entidades
@@ -304,8 +309,9 @@ classDiagram
 ## 4. Use case, service e gateway
 
 O caso de uso mais completo, o cadastro via convite, com todas as peças. O controller
-conhece só a interface do use case; o service conhece só interfaces de gateway; quem liga
-cada service às implementações é o `UseCaseConfig`.
+conhece só a interface do use case; o service conhece interfaces de gateway e o
+`PublicadorDeEventos`, que avisa os observadores (Observer); quem liga cada service às
+implementações, e inscreve o observador, é o `UseCaseConfig`.
 
 ```mermaid
 classDiagram
@@ -341,6 +347,25 @@ classDiagram
         <<interface>>
         +executar(Supplier acao) T
     }
+    class PublicadorDeEventos {
+        +inscrever(ObservadorDeEventos observador)
+        +publicar(EventoDeNotificacao evento)
+    }
+    class ObservadorDeEventos {
+        <<interface>>
+        +aoOcorrer(EventoDeNotificacao evento)
+    }
+    class ObservadorDeNotificacao {
+        +aoOcorrer(EventoDeNotificacao evento)
+    }
+    class EventoDeNotificacao {
+        <<record>>
+        TipoNotificacao tipo
+        String destinatarioId
+        String atorId
+        String refId
+        Instant ocorridoEm
+    }
     class NotificacaoGateway {
         <<interface>>
         +criar(Notificacao notificacao)
@@ -359,7 +384,11 @@ classDiagram
     RegistrarViaConviteService --> ArmazenamentoGateway
     RegistrarViaConviteService --> SenhaGateway
     RegistrarViaConviteService --> TransacaoGateway
-    RegistrarViaConviteService --> NotificacaoGateway
+    RegistrarViaConviteService --> PublicadorDeEventos
+    RegistrarViaConviteService ..> EventoDeNotificacao : cria
+    PublicadorDeEventos o-- ObservadorDeEventos
+    ObservadorDeEventos <|.. ObservadorDeNotificacao
+    ObservadorDeNotificacao --> NotificacaoGateway
     ConviteGateway <|.. PostgresConviteGateway
     UsuarioGateway <|.. PostgresUsuarioGateway
     ArmazenamentoGateway <|.. S3ArmazenamentoGateway
@@ -493,6 +522,8 @@ sequenceDiagram
     participant AC as AuthController
     participant S as RegistrarViaConviteService
     participant C as Convite
+    participant P as PublicadorDeEventos
+    participant O as ObservadorDeNotificacao
     participant PG as PostgreSQL
     participant MG as MongoDB
 
@@ -525,7 +556,9 @@ sequenceDiagram
     else sem vaga no instante da gravação
         S-->>AC: 400 "Invite has no remaining slots" (usuário desfeito)
     else criado
-        S->>MG: NotificacaoGateway.criar(invite_received) depois do commit
+        S->>P: publicar(EventoDeNotificacao invite_received) depois do commit
+        P->>O: aoOcorrer(evento)
+        O->>MG: NotificacaoGateway.criar(invite_received)
         S-->>AC: Usuario
         AC-->>React: 201 { id, name, email, role, institutionId, avatarUrl }
         React-->>Convidado: redireciona para /login?registered=1

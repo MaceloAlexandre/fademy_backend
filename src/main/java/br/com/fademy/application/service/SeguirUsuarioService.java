@@ -1,5 +1,7 @@
 package br.com.fademy.application.service;
 
+import br.com.fademy.application.evento.EventoDeNotificacao;
+import br.com.fademy.application.evento.PublicadorDeEventos;
 import br.com.fademy.application.gateway.BloqueioGateway;
 import br.com.fademy.application.gateway.NotificacaoGateway;
 import br.com.fademy.application.gateway.SeguirGateway;
@@ -9,7 +11,6 @@ import br.com.fademy.domain.excecao.AcessoNegadoException;
 import br.com.fademy.domain.excecao.ConflitoException;
 import br.com.fademy.domain.excecao.DadosInvalidosException;
 import br.com.fademy.domain.excecao.RecursoNaoEncontradoException;
-import br.com.fademy.domain.notificacao.Notificacao;
 import br.com.fademy.domain.social.Seguir;
 import br.com.fademy.domain.social.StatusSeguir;
 import br.com.fademy.domain.usuario.Usuario;
@@ -23,13 +24,15 @@ public class SeguirUsuarioService implements SeguirUsuarioUseCase {
     private final SeguirGateway seguires;
     private final BloqueioGateway bloqueios;
     private final NotificacaoGateway notificacoes;
+    private final PublicadorDeEventos publicador;
 
     public SeguirUsuarioService(UsuarioGateway usuarios, SeguirGateway seguires, BloqueioGateway bloqueios,
-                                NotificacaoGateway notificacoes) {
+                                NotificacaoGateway notificacoes, PublicadorDeEventos publicador) {
         this.usuarios = usuarios;
         this.seguires = seguires;
         this.bloqueios = bloqueios;
         this.notificacoes = notificacoes;
+        this.publicador = publicador;
     }
 
     @Override
@@ -54,7 +57,7 @@ public class SeguirUsuarioService implements SeguirUsuarioUseCase {
         if (seguir.status() == StatusSeguir.PENDING) {
             notificacoes.removerPedidoDeSeguir(seguidor.id(), alvo.id());
         }
-        notificacoes.criar(Notificacao.nova(
+        publicador.publicar(new EventoDeNotificacao(
                 seguir.notificacaoParaOSeguido(), alvo.id(), seguidor.id(), seguir.id(), agora));
         return seguir;
     }

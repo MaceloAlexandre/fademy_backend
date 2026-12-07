@@ -570,5 +570,6 @@ Cada issue, ao ser entregue, registra aqui as regras que cobre.
 | RN50 (chat pelo terminal com socket TCP) | #69 | entregue |
 | RN51, RN52, RN53 (Decorator no envio de mensagens) | #71 | entregue |
 | RN54 (Command nos comandos do terminal) e AJUDA na RN50 | #73 | entregue |
+| RN34, RN37, RN47 (Observer na criação de notificações, sem mudança de comportamento) | #75 | entregue |
 
 Com a #47, todas as regras RN01–RN48 estão implementadas.

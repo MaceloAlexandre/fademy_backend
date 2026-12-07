@@ -9,6 +9,7 @@ import br.com.fademy.application.gateway.UsuarioGateway;
 import br.com.fademy.application.usecase.RegistrarViaConviteUseCase.Cadastro;
 import br.com.fademy.domain.convite.Convite;
 import br.com.fademy.domain.convite.StatusConvite;
+import br.com.fademy.domain.excecao.ConflitoException;
 import br.com.fademy.domain.excecao.DadosInvalidosException;
 import br.com.fademy.domain.notificacao.Notificacao;
 import br.com.fademy.domain.notificacao.TipoNotificacao;
@@ -22,17 +23,23 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 class RegistrarViaConviteServiceTest {
@@ -44,7 +51,7 @@ class RegistrarViaConviteServiceTest {
     private final TransacaoGateway transacao = mock();
     private final NotificacaoGateway notificacoes = mock();
     private final RegistrarViaConviteService service = new RegistrarViaConviteService(
-            convites, usuarios, armazenamento, senhas, transacao, notificacoes);
+            convites, usuarios, armazenamento, senhas, transacao, Publicadores.queNotifica(notificacoes));
 
     private final Convite convite = new Convite("id-convite", "inst", "id-professor", Papel.ALUNO, "tok", 10, 0,
             StatusConvite.ACTIVE, Instant.now().plusSeconds(3600), Instant.now());
@@ -75,11 +82,50 @@ class RegistrarViaConviteServiceTest {
         ArgumentCaptor<Notificacao> notificacao = ArgumentCaptor.captor();
         ordem.verify(notificacoes).criar(notificacao.capture());
 
-        assertThat(notificacao.getValue().tipo()).isEqualTo(TipoNotificacao.INVITE_RECEIVED);
-        assertThat(notificacao.getValue().destinatarioId()).isEqualTo("id-professor");
-        assertThat(notificacao.getValue().atorId()).isEqualTo("id-novo");
-        assertThat(notificacao.getValue().refId()).isEqualTo("id-novo");
-        assertThat(notificacao.getValue().lida()).isFalse();
+        assertThat(notificacao.getValue()).isEqualTo(new Notificacao(null, "id-professor", "id-novo",
+                TipoNotificacao.INVITE_RECEIVED, "id-novo", false, criado.criadoEm()));
+        verifyNoMoreInteractions(notificacoes);
+    }
+
+    @Test
+    void notificaDepoisDoCommitNaMesmaThread() {
+        AtomicBoolean commitado = new AtomicBoolean();
+        when(transacao.executar(any(Supplier.class))).thenAnswer(i -> {
+            Object resultado = ((Supplier<?>) i.getArgument(0)).get();
+            commitado.set(true);
+            return resultado;
+        });
+        List<Boolean> commitadoAoNotificar = new ArrayList<>();
+        List<Thread> threads = new ArrayList<>();
+        doAnswer(i -> {
+            commitadoAoNotificar.add(commitado.get());
+            threads.add(Thread.currentThread());
+            return null;
+        }).when(notificacoes).criar(any());
+
+        service.executar(cadastro);
+
+        assertThat(commitadoAoNotificar).containsExactly(true);
+        assertThat(threads).containsExactly(Thread.currentThread());
+    }
+
+    @Test
+    void falhaNoCommitNaoNotifica() {
+        when(transacao.executar(any(Supplier.class))).thenAnswer(i -> {
+            ((Supplier<?>) i.getArgument(0)).get();
+            throw new IllegalStateException("commit");
+        });
+
+        assertThatThrownBy(() -> service.executar(cadastro)).hasMessage("commit");
+        verifyNoInteractions(notificacoes);
+    }
+
+    @Test
+    void emailRepetidoNaoNotifica() {
+        doThrow(new ConflitoException("Este e-mail já está em uso")).when(usuarios).criar(any());
+
+        assertThatThrownBy(() -> service.executar(cadastro)).isInstanceOf(ConflitoException.class);
+        verifyNoInteractions(notificacoes);
     }
 
     @Test
@@ -117,13 +163,13 @@ class RegistrarViaConviteServiceTest {
         when(convites.consumirVaga("id-convite")).thenReturn(false);
 
         erro(cadastro, "Invite has no remaining slots");
-        verifyNoInteractions(notificacoes);
     }
 
     private void erro(Cadastro c, String mensagem) {
         assertThatThrownBy(() -> service.executar(c))
                 .isInstanceOf(DadosInvalidosException.class)
                 .hasMessage(mensagem);
+        verifyNoInteractions(notificacoes);
     }
 
     private static Usuario comId(Usuario u) {

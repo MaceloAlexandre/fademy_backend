@@ -18,7 +18,6 @@ import br.com.fademy.domain.usuario.Usuario;
 import br.com.fademy.domain.usuario.Visualizador;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 
 import java.time.Instant;
@@ -27,11 +26,13 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 class SeguirUsuarioServiceTest {
@@ -40,7 +41,8 @@ class SeguirUsuarioServiceTest {
     private final SeguirGateway seguires = mock();
     private final BloqueioGateway bloqueios = mock();
     private final NotificacaoGateway notificacoes = mock();
-    private final SeguirUsuarioService service = new SeguirUsuarioService(usuarios, seguires, bloqueios, notificacoes);
+    private final SeguirUsuarioService service = new SeguirUsuarioService(
+            usuarios, seguires, bloqueios, notificacoes, Publicadores.queNotifica(notificacoes));
 
     private final Usuario ana = usuario("ana", "inst", false);
     private final Visualizador visualizador = new Visualizador("ana", Papel.ALUNO, "inst");
@@ -61,24 +63,34 @@ class SeguirUsuarioServiceTest {
         Seguir seguir = service.executar(visualizador, "bia");
 
         assertThat(seguir.status()).isEqualTo(StatusSeguir.ACCEPTED);
-        ArgumentCaptor<Notificacao> n = ArgumentCaptor.captor();
-        verify(notificacoes).criar(n.capture());
-        assertThat(n.getValue().tipo()).isEqualTo(TipoNotificacao.NEW_FOLLOWER);
-        assertThat(n.getValue().destinatarioId()).isEqualTo("bia");
-        assertThat(n.getValue().atorId()).isEqualTo("ana");
-        assertThat(n.getValue().refId()).isEqualTo("id-follow");
-        verify(notificacoes, never()).removerPedidoDeSeguir(any(), any());
+        InOrder ordem = inOrder(seguires, notificacoes);
+        ordem.verify(seguires).criar(any());
+        ordem.verify(notificacoes).criar(new Notificacao(
+                null, "bia", "ana", TipoNotificacao.NEW_FOLLOWER, "id-follow", false, seguir.criadoEm()));
+        verifyNoMoreInteractions(notificacoes);
     }
 
     @Test
     void seguirPerfilPrivadoApagaPedidoAntigoAntesDeCriarONovo() {
         when(usuarios.buscarPorId("bia")).thenReturn(Optional.of(usuario("bia", "inst", true)));
 
-        service.executar(visualizador, "bia");
+        Seguir seguir = service.executar(visualizador, "bia");
 
-        InOrder ordem = inOrder(notificacoes);
+        InOrder ordem = inOrder(seguires, notificacoes);
+        ordem.verify(seguires).criar(any());
         ordem.verify(notificacoes).removerPedidoDeSeguir("ana", "bia");
-        ordem.verify(notificacoes).criar(any());
+        ordem.verify(notificacoes).criar(new Notificacao(
+                null, "bia", "ana", TipoNotificacao.FOLLOW_REQUEST, "id-follow", false, seguir.criadoEm()));
+        verifyNoMoreInteractions(notificacoes);
+    }
+
+    @Test
+    void falhaAoGravarOFollowNaoMexeNasNotificacoes() {
+        when(usuarios.buscarPorId("bia")).thenReturn(Optional.of(usuario("bia", "inst", true)));
+        doThrow(new IllegalStateException("banco")).when(seguires).criar(any());
+
+        assertThatThrownBy(() -> service.executar(visualizador, "bia")).hasMessage("banco");
+        verifyNoInteractions(notificacoes);
     }
 
     @Test
@@ -97,6 +109,7 @@ class SeguirUsuarioServiceTest {
                 .isInstanceOf(AcessoNegadoException.class)
                 .hasMessage("Forbidden");
         verify(usuarios, never()).buscarPorId(any());
+        verifyNoInteractions(seguires, notificacoes);
     }
 
     @Test
@@ -106,6 +119,7 @@ class SeguirUsuarioServiceTest {
         assertThatThrownBy(() -> service.executar(visualizador, "bia"))
                 .isInstanceOf(RecursoNaoEncontradoException.class)
                 .hasMessage("User not found");
+        verifyNoInteractions(notificacoes);
     }
 
     @Test
@@ -119,6 +133,7 @@ class SeguirUsuarioServiceTest {
                 .isInstanceOf(ConflitoException.class)
                 .hasMessage("Already following or request pending");
         verify(seguires, never()).criar(any());
+        verifyNoInteractions(notificacoes);
     }
 
     private static Usuario usuario(String id, String instituicao, boolean privado) {
